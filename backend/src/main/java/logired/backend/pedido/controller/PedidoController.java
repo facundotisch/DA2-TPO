@@ -17,6 +17,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -33,6 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import logired.backend.common.exception.ConflictoException;
 import logired.backend.common.exception.PrecondicionFallidaException;
+import logired.backend.common.exception.RecursoNoEncontradoException;
 import logired.backend.pedido.dto.PedidoActualizacionRequest;
 import logired.backend.pedido.dto.PedidoCreacionRequest;
 import logired.backend.pedido.entity.Pedido;
@@ -72,7 +76,9 @@ public class PedidoController {
     @GetMapping
     public ResponseEntity<List<Pedido>> obtenerTodos(
             @RequestHeader(value = "If-None-Match", required = false) String ifNoneMatch) {
-        List<Pedido> pedidos = pedidoService.obtenerTodos();
+        List<Pedido> pedidos = pedidoService.obtenerTodos().stream()
+                .filter(this::puedeAcceder)
+                .toList();
         String etag = calcularEtag(pedidos);
         if (coincideEtag(ifNoneMatch, etag)) {
             return ResponseEntity.status(HttpStatus.NOT_MODIFIED).eTag(etag).build();
@@ -86,6 +92,7 @@ public class PedidoController {
             @PathVariable Long id,
             @RequestHeader(value = "If-None-Match", required = false) String ifNoneMatch) {
         return pedidoService.obtenerPorId(id)
+                .filter(this::puedeAcceder) // BOLA: un pedido ajeno responde 404, igual que uno inexistente
                 .map(pedido -> {
                     String etag = calcularEtag(pedido);
                     if (coincideEtag(ifNoneMatch, etag)) {
@@ -103,6 +110,8 @@ public class PedidoController {
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             Principal principal,
             HttpServletRequest httpRequest) {
+        // El propietario sale del usuario autenticado, nunca del cuerpo (anti mass assignment).
+        request.asignarCreadoPor(principal == null ? null : principal.getName());
         return ejecutarIdempotente(idempotencyKey, principal, httpRequest, idempotencyService.hash(request), () -> {
             Pedido creado = esPedidoLegacy(request)
                     ? pedidoService.crear(pedidoLegacy(request))
@@ -121,7 +130,7 @@ public class PedidoController {
             Principal principal,
             HttpServletRequest httpRequest) {
         return ejecutarIdempotente(idempotencyKey, principal, httpRequest, idempotencyService.hash(request), () ->
-                pedidoService.actualizarDesdeCatalogo(id, request, exigirIfMatch(ifMatch))
+                pedidoService.actualizarDesdeCatalogo(id, request, exigirAcceso().andThen(exigirIfMatch(ifMatch)))
                         .<ResponseEntity<?>>map(pedido -> ResponseEntity.ok().eTag(calcularEtag(pedido)).body(pedido))
                         .orElseGet(() -> ResponseEntity.notFound().build()));
     }
@@ -151,7 +160,7 @@ public class PedidoController {
             Principal principal,
             HttpServletRequest httpRequest) {
         return ejecutarIdempotente(idempotencyKey, principal, httpRequest, "PATCH:" + id + ":" + accion, () -> {
-            Pedido actualizado = pedidoService.cambiarEstado(id, accion, exigirIfMatch(ifMatch));
+            Pedido actualizado = pedidoService.cambiarEstado(id, accion, exigirAcceso().andThen(exigirIfMatch(ifMatch)));
             return ResponseEntity.ok().eTag(calcularEtag(actualizado)).body(actualizado);
         });
     }
@@ -208,6 +217,31 @@ public class PedidoController {
     }
 
     /**
+     * Control de acceso a nivel de objeto (OWASP API1 - BOLA): ADMIN ve y opera todos los
+     * pedidos; cualquier otro rol solo los que creó. Un pedido ajeno se trata como inexistente
+     * (404) para no confirmar que el id existe.
+     */
+    private boolean puedeAcceder(Pedido pedido) {
+        Authentication autenticacion = SecurityContextHolder.getContext().getAuthentication();
+        if (pedido == null || autenticacion == null || !autenticacion.isAuthenticated()) {
+            return false;
+        }
+        boolean esAdmin = autenticacion.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch("ROLE_ADMIN"::equals);
+        return esAdmin || (pedido.getCreadoPor() != null && pedido.getCreadoPor().equals(autenticacion.getName()));
+    }
+
+    /** Se evalúa dentro de la transacción, antes de modificar el pedido. */
+    private Consumer<Pedido> exigirAcceso() {
+        return pedido -> {
+            if (!puedeAcceder(pedido)) {
+                throw new RecursoNoEncontradoException("El pedido " + pedido.getId() + " no existe.");
+            }
+        };
+    }
+
+    /**
      * Precondición If-Match. Se evalúa dentro de la transacción del servicio, con el pedido
      * recién leído, así que no hay ventana entre la verificación y la escritura.
      * Sin cabecera (o con "*") no se exige nada, para no romper clientes existentes.
@@ -245,6 +279,7 @@ public class PedidoController {
         legacy.setDescripcion(request.getDescripcion());
         legacy.setClienteNombre(request.getClienteNombre());
         legacy.setDireccionEntrega(request.getDireccionEntrega());
+        legacy.setCreadoPor(request.creadoPor());
         return legacy;
     }
 

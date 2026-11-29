@@ -38,7 +38,7 @@ public class AuthController {
     public ResponseEntity<?> register(@RequestBody RegisterRequest request) {
         if (request == null || request.username() == null || request.password() == null
                 || request.username().isBlank() || request.password().isBlank()) {
-            return ResponseEntity.badRequest().body(new ErrorResponse("Username y password son obligatorios"));
+            return error(HttpStatus.BAD_REQUEST, "Datos inválidos", "Username y password son obligatorios");
         }
 
         try {
@@ -46,7 +46,7 @@ public class AuthController {
             return ResponseEntity.status(HttpStatus.CREATED)
                     .body(new RegisterResponse(usuario.getUsername(), usuario.getRol()));
         } catch (IllegalArgumentException exception) {
-            return ResponseEntity.badRequest().body(new ErrorResponse(exception.getMessage()));
+            return error(HttpStatus.BAD_REQUEST, "Datos inválidos", exception.getMessage());
         }
     }
 
@@ -60,7 +60,7 @@ public class AuthController {
 
         if (request == null || request.username() == null || request.password() == null
                 || request.username().isBlank() || request.password().isBlank()) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ErrorResponse("Credenciales inválidas"));
+            return error(HttpStatus.UNAUTHORIZED, "No autenticado", "Credenciales inválidas");
         }
 
         try {
@@ -75,8 +75,21 @@ public class AuthController {
             if (retryAfter > 0) {
                 return tooManyRequests(retryAfter);
             }
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ErrorResponse("Credenciales inválidas"));
+            return error(HttpStatus.UNAUTHORIZED, "No autenticado", "Credenciales inválidas");
         }
+    }
+
+    /**
+     * Errores en formato Problem Details (RFC 9457), igual que el resto de la API.
+     * Se mantiene la propiedad "mensaje" para clientes anteriores.
+     */
+    private ResponseEntity<ProblemDetail> error(HttpStatus status, String titulo, String detalle) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detalle);
+        problem.setTitle(titulo);
+        problem.setType(URI.create("https://logired.local/problems/" + status.value()));
+        problem.setProperty("error", detalle);
+        problem.setProperty("mensaje", detalle);
+        return ResponseEntity.status(status).body(problem);
     }
 
     private ResponseEntity<ProblemDetail> tooManyRequests(long retryAfterSeconds) {
@@ -102,6 +115,4 @@ public class AuthController {
     public record LoginResponse(String mensaje, String username, String rol) {
     }
 
-    public record ErrorResponse(String mensaje) {
-    }
 }

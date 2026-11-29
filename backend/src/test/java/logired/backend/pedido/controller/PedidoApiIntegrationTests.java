@@ -281,6 +281,52 @@ class PedidoApiIntegrationTests {
                 .andExpect(jsonPath("$.status").value(429));
     }
 
+    // ---------- Autorización a nivel de objeto (BOLA, OWASP API1) ----------
+
+    @Test
+    void unOperadorNoPuedeVerNiModificarElPedidoDeOtro() throws Exception {
+        long pedidoId = crearPedido(crearProducto(5), 1, "Cliente de operador");
+        RequestPostProcessor otro = user("otro-operador").roles("OPERADOR");
+
+        // Leer, editar o cambiar el estado del pedido ajeno: 404, nunca el dato.
+        mockMvc.perform(get("/api/pedido/" + pedidoId).with(otro))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(put("/api/pedido/" + pedidoId).with(otro)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"descripcion\":\"robado\"}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(patch("/api/pedido/" + pedidoId + "/estado").param("accion", "ASIGNAR").with(otro))
+                .andExpect(status().isNotFound());
+
+        // El listado del otro operador no lo incluye.
+        String listado = mockMvc.perform(get("/api/pedido").with(otro))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        for (JsonNode pedido : objectMapper.readTree(listado)) {
+            assertFalse(pedido.get("id").asLong() == pedidoId, "El listado expone un pedido ajeno");
+        }
+
+        // El pedido quedó intacto y el dueño y el administrador sí lo ven.
+        mockMvc.perform(get("/api/pedido/" + pedidoId).with(operador()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("CREADO"))
+                .andExpect(jsonPath("$.creadoPor").value("operador"));
+        mockMvc.perform(get("/api/pedido/" + pedidoId).with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void elPropietarioNoSePuedeEnviarEnElCuerpo() throws Exception {
+        long productoId = crearProducto(5);
+        mockMvc.perform(post("/api/pedido").with(operador())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"clienteNombre":"X","direccionEntrega":"Av. Corrientes 1234",
+                                 "creadoPor":"otro-operador",
+                                 "items":[{"productoId":%d,"cantidad":1}]}
+                                """.formatted(productoId)))
+                .andExpect(status().isBadRequest());
+    }
+
     // ---------- Utilidades ----------
 
     private RequestPostProcessor operador() {

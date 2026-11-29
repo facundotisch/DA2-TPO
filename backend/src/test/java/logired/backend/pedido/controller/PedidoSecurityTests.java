@@ -225,12 +225,17 @@ class PedidoSecurityTests {
             Pedido segundo = new Pedido("Paquete B", "EN_RUTA", 800.0);
             segundo.setDeposito(new logired.backend.deposito.entity.Deposito(
                     "Central", "Av. 9 de Julio, CABA", -34.6037, -58.3816));
-            when(pedidoService.obtenerTodos()).thenReturn(List.of(primero, segundo));
+            primero.setCreadoPor("operador");
+            segundo.setCreadoPor("operador");
+            Pedido ajeno = new Pedido("Paquete de otro", "CREADO", 900.0);
+            ajeno.setCreadoPor("otro-operador");
+            when(pedidoService.obtenerTodos()).thenReturn(List.of(primero, segundo, ajeno));
 
             mockMvc.perform(get("/api/pedido").with(user("operador").roles("OPERADOR")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].descripcion").value("Paquete A"))
                 .andExpect(jsonPath("$[1].estado").value("EN_RUTA"))
+                .andExpect(jsonPath("$.length()").value(2)) // BOLA: el pedido ajeno no se lista
                 .andExpect(jsonPath("$[0].mapaEntregaUrl").value(
                         org.hamcrest.Matchers.containsString("openstreetmap.org/search")))
                 .andExpect(jsonPath("$[1].mapaEntregaUrl").value(
@@ -283,4 +288,17 @@ class PedidoSecurityTests {
                         .andExpect(jsonPath("$.title").value("Transición de estado inválida"))
                         .andExpect(jsonPath("$.detail").value("Transición inválida"));
             }
+
+    @Test
+    void operadorNoVePedidoAjenoPeroAdminSi() throws Exception {
+        Pedido ajeno = new Pedido("Paquete de otro", "CREADO", 900.0);
+        ajeno.setCreadoPor("otro-operador");
+        when(pedidoService.obtenerPorId(5L)).thenReturn(Optional.of(ajeno));
+
+        mockMvc.perform(get("/api/pedido/5").with(user("operador").roles("OPERADOR")))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/pedido/5").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.descripcion").value("Paquete de otro"));
+    }
 }

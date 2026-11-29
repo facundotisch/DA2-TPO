@@ -47,6 +47,13 @@ public class Pedido {
 
     private String clienteNombre;
 
+    /**
+     * Usuario que creó el pedido. Lo asigna el backend con el usuario autenticado
+     * (nunca viene del cuerpo de la petición) y define quién puede verlo o modificarlo.
+     */
+    @Column(name = "creado_por", length = 100, updatable = false)
+    private String creadoPor;
+
     private String direccionEntrega;
 
     private Double latitudEntrega;
@@ -201,6 +208,14 @@ public class Pedido {
 
     public void setClienteNombre(String clienteNombre) {
         this.clienteNombre = clienteNombre;
+    }
+
+    public String getCreadoPor() {
+        return creadoPor;
+    }
+
+    public void setCreadoPor(String creadoPor) {
+        this.creadoPor = creadoPor;
     }
 
     public String getDireccionEntrega() {

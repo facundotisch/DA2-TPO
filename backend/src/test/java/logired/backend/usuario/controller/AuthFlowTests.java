@@ -62,7 +62,9 @@ class AuthFlowTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"no-existe\",\"password\":\"incorrecta\"}"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.detail").value("Credenciales inválidas"))
                 .andExpect(jsonPath("$.mensaje").value("Credenciales inválidas"));
     }
 
@@ -97,7 +99,7 @@ class AuthFlowTests {
                             return request;
                         })
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"operador\",\"password\":\"operador123\"}"))
+                        .content("{\"username\":\"operador\",\"password\":\"cualquier-clave-bloqueada\"}"))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().exists("Retry-After"))
                 .andExpect(jsonPath("$.status").value(429));

@@ -21,6 +21,10 @@ public class PedidoCreacionRequest {
     private Long depositoId;
     private List<ItemPedidoRequest> items = new ArrayList<>();
 
+    // Usuario autenticado. Lo completa el controlador; no es una propiedad JSON (sin getter/setter
+    // de bean), así que si un cliente envía "creadoPor" cae en rechazarCampoNoPermitido -> 400.
+    private String creadoPor;
+
     // Se acepta solo para clientes legacy que envían "SKU:<codigo>" en la descripción.
     private String descripcion;
 
@@ -82,6 +86,14 @@ public class PedidoCreacionRequest {
 
     public boolean tieneItemsDeCatalogo() {
         return items != null && !items.isEmpty();
+    }
+
+    public void asignarCreadoPor(String usuario) {
+        this.creadoPor = usuario;
+    }
+
+    public String creadoPor() {
+        return creadoPor;
     }
 
     @JsonAnySetter

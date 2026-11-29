@@ -35,6 +35,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         // /ws/** es el canal SOAP legado (sin datos personales, protegido contra XXE).
                         .requestMatchers("/api/auth/login", "/api/auth/register", "/ws/**").permitAll()
+                        // Contrato OpenAPI publicado (sin datos): lo usan las pruebas de contrato.
+                        .requestMatchers(HttpMethod.GET, "/openapi.yaml").permitAll()
                         // Los eventos JMS recientes solo los ve un administrador (antes eran públicos).
                         .requestMatchers("/api/mensajeria/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/pedido", "/api/pedido/**")

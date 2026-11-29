@@ -298,4 +298,21 @@ class PedidoServiceTests {
         assertEquals(-34.5818, creado.getLatitudEntrega());
         assertEquals(-58.4513, creado.getLongitudEntrega());
     }
+
+    @Test
+    void resolverCoordenadasExigeCalleYAlturaCompleta() {
+        double[] florida = PedidoService.resolverCoordenadasPredefinidas("Florida 570, CABA");
+        assertEquals(-34.6025, florida[0]);
+        assertEquals(-58.3755, florida[1]);
+
+        // Antes "1570" coincidía con "570" y mandaba cualquier dirección a Florida.
+        assertEquals(null, PedidoService.resolverCoordenadasPredefinidas("Rivadavia 1570"));
+        assertEquals(null, PedidoService.resolverCoordenadasPredefinidas("Florida 5700"));
+        assertEquals(null, PedidoService.resolverCoordenadasPredefinidas("Av. Siempre Viva 3500"));
+        assertEquals(null, PedidoService.resolverCoordenadasPredefinidas("   "));
+
+        // Acentos y mayúsculas no importan.
+        double[] cordoba = PedidoService.resolverCoordenadasPredefinidas("AV. CÓRDOBA 1765");
+        assertEquals(-34.5982, cordoba[0]);
+    }
 }

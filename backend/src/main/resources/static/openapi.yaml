@@ -1,0 +1,434 @@
+openapi: 3.0.3
+info:
+  title: LogiRed API
+  version: "1.0"
+  description: |
+    Contrato publicado de la API REST de LogiRed (se sirve en GET /openapi.yaml).
+    Lo valida el job de pruebas de contrato (Schemathesis) contra la app levantada con docker compose.
+    El canal SOAP legado tiene su propio contrato en GET /ws/legacy-ruteo.wsdl.
+    Autenticación: HTTP Basic. Errores: Problem Details (RFC 9457).
+servers:
+  - url: http://localhost:8080
+security:
+  - basicAuth: []
+
+paths:
+  /api/auth/login:
+    post:
+      summary: Inicio de sesión
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Credenciales" }
+      responses:
+        "200":
+          description: Credenciales válidas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [username, rol]
+                properties:
+                  mensaje: { type: string }
+                  username: { type: string }
+                  rol: { type: string, enum: [ADMIN, OPERADOR] }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/Problema" }
+
+  /api/auth/register:
+    post:
+      summary: Alta pública de usuario (siempre OPERADOR)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Credenciales" }
+      responses:
+        "201":
+          description: Usuario creado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [username, rol]
+                properties:
+                  username: { type: string }
+                  rol: { type: string, enum: [OPERADOR] }
+        "400": { $ref: "#/components/responses/Problema" }
+
+  /api/pedido:
+    get:
+      summary: Pedidos visibles para el usuario (ADMIN ve todos; el resto, los propios)
+      responses:
+        "200":
+          description: Listado
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Pedido" }
+        "304": { description: Sin cambios (If-None-Match) }
+        "401": { $ref: "#/components/responses/Problema" }
+    post:
+      summary: Crear pedido desde el catálogo
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PedidoCreacion" }
+      responses:
+        "200":
+          description: Pedido creado en estado CREADO
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Pedido" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+
+  /api/pedido/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      summary: Obtener un pedido (404 si no existe o es de otro usuario)
+      responses:
+        "200":
+          description: Pedido
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Pedido" }
+        "304": { description: Sin cambios (If-None-Match) }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { description: No existe o no es accesible }
+    put:
+      summary: Actualizar datos de entrega (sin estado ni total)
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PedidoActualizacion" }
+      responses:
+        "200":
+          description: Pedido actualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Pedido" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { description: No existe o no es accesible }
+        "409": { $ref: "#/components/responses/Problema" }
+        "412": { $ref: "#/components/responses/Problema" }
+    delete:
+      summary: Eliminar pedido (solo admin)
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "204": { description: Eliminado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { description: No existe }
+        "409": { $ref: "#/components/responses/Problema" }
+
+  /api/pedido/{id}/estado:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    patch:
+      summary: Transición del patrón State
+      parameters:
+        - name: accion
+          in: query
+          required: true
+          schema: { type: string, enum: [ASIGNAR, EN_RUTA, ENTREGAR, FALLAR] }
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "200":
+          description: Estado actualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Pedido" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "412": { $ref: "#/components/responses/Problema" }
+
+  /api/productos:
+    get:
+      summary: Catálogo
+      responses:
+        "200":
+          description: Productos
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Producto" }
+        "401": { $ref: "#/components/responses/Problema" }
+
+  /api/productos/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      summary: Producto por id
+      responses:
+        "200":
+          description: Producto
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Producto" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { description: No existe }
+
+  /api/ruteo/optimizar:
+    post:
+      summary: Ruteo SOA (patrón Strategy)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RutaRequest" }
+      responses:
+        "200":
+          description: Ruta calculada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RutaResponse" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+
+  /api/integraciones/rest/ruteo:
+    post:
+      summary: Ruteo con el sistema externo (timeout 5 s y fallback local)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RutaRequest" }
+      responses:
+        "200":
+          description: Ruta calculada (externa o de respaldo)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RutaResponse" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+
+  /api/deposito/default:
+    get:
+      summary: Depósito por defecto
+      responses:
+        "200":
+          description: Depósito
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Deposito" }
+        "401": { $ref: "#/components/responses/Problema" }
+
+  /api/ia/generar:
+    post:
+      summary: Gateway de IA con fallback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prompt]
+              properties:
+                prompt: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        "200":
+          description: Respuesta del modelo o de respaldo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [respuesta, fuente, degradada]
+                properties:
+                  respuesta: { type: string }
+                  fuente: { type: string }
+                  degradada: { type: boolean }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+
+  /api/mensajeria/eventos:
+    get:
+      summary: Eventos JMS recientes (solo ADMIN)
+      responses:
+        "200":
+          description: Eventos
+          content:
+            application/json:
+              schema: { type: array, items: { type: object } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+
+components:
+  securitySchemes:
+    basicAuth:
+      type: http
+      scheme: basic
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string, maxLength: 200 }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: false
+      schema: { type: string }
+
+  responses:
+    Problema:
+      description: Error en formato Problem Details (RFC 9457)
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ProblemDetail" }
+
+  schemas:
+    ProblemDetail:
+      type: object
+      required: [status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string, nullable: true }
+        instance: { type: string }
+        error: { type: string, nullable: true }
+
+    Credenciales:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, minLength: 1, maxLength: 60 }
+        password: { type: string, minLength: 1, maxLength: 72 }
+
+    ItemPedido:
+      type: object
+      required: [productoId, cantidad]
+      properties:
+        productoId: { type: integer, format: int64, minimum: 1 }
+        cantidad: { type: integer, minimum: 1, maximum: 1000 }
+
+    PedidoCreacion:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        clienteNombre: { type: string, maxLength: 120 }
+        direccionEntrega: { type: string, maxLength: 200 }
+        descripcion: { type: string, maxLength: 255 }
+        depositoId: { type: integer, format: int64 }
+        latitudEntrega: { type: number, minimum: -90, maximum: 90 }
+        longitudEntrega: { type: number, minimum: -180, maximum: 180 }
+        items:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/ItemPedido" }
+
+    PedidoActualizacion:
+      type: object
+      additionalProperties: false
+      properties:
+        clienteNombre: { type: string, maxLength: 120 }
+        direccionEntrega: { type: string, maxLength: 200 }
+        descripcion: { type: string, maxLength: 255 }
+        depositoId: { type: integer, format: int64 }
+        latitudEntrega: { type: number, minimum: -90, maximum: 90 }
+        longitudEntrega: { type: number, minimum: -180, maximum: 180 }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ItemPedido" }
+
+    Pedido:
+      type: object
+      required: [id, estado]
+      properties:
+        id: { type: integer, format: int64 }
+        descripcion: { type: string, nullable: true }
+        estado: { type: string, enum: [CREADO, ASIGNADO, EN_RUTA, ENTREGADO, FALLIDO] }
+        total: { type: number, nullable: true }
+        clienteNombre: { type: string, nullable: true }
+        creadoPor: { type: string, nullable: true }
+        direccionEntrega: { type: string, nullable: true }
+        latitudEntrega: { type: number, nullable: true }
+        longitudEntrega: { type: number, nullable: true }
+        mapaEntregaUrl: { type: string, nullable: true }
+        deposito:
+          allOf: [{ $ref: "#/components/schemas/Deposito" }]
+          nullable: true
+        items:
+          type: array
+          items: { type: object }
+
+    Producto:
+      type: object
+      required: [id, sku, nombre]
+      properties:
+        id: { type: integer, format: int64 }
+        sku: { type: string }
+        nombre: { type: string }
+        descripcion: { type: string, nullable: true }
+        categoria: { type: string, nullable: true }
+        precio: { type: number, nullable: true }
+        moneda: { type: string, nullable: true }
+        stockDisponible: { type: integer }
+        stockBloqueado: { type: integer }
+
+    Deposito:
+      type: object
+      properties:
+        id: { type: integer, format: int64, nullable: true }
+        nombre: { type: string, nullable: true }
+        direccion: { type: string, nullable: true }
+        latitud: { type: number }
+        longitud: { type: number }
+        openStreetMapUrl: { type: string, nullable: true }
+
+    RutaRequest:
+      type: object
+      required: [direcciones]
+      properties:
+        direcciones:
+          type: array
+          minItems: 1
+          maxItems: 25
+          items: { type: string, minLength: 1, maxLength: 200 }
+        criterio: { type: string, enum: [DISTANCIA_CORTA, TIEMPO_RAPIDO] }
+
+    RutaResponse:
+      type: object
+      properties:
+        paradasOrdenadas: { type: array, items: { type: string } }
+        distanciaTotalKm: { type: number, nullable: true }
+        tiempoEstimadoMinutos: { type: integer, nullable: true }
+        estrategiaAplicada: { type: string, nullable: true }
+        mensaje: { type: string, nullable: true }

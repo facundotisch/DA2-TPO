@@ -78,6 +78,7 @@ public class PedidoService {
         request.setLatitudEntrega(pedido.getLatitudEntrega());
         request.setLongitudEntrega(pedido.getLongitudEntrega());
         request.setDescripcion(pedido.getDescripcion());
+        request.asignarCreadoPor(pedido.getCreadoPor());
         if (pedido.getDeposito() != null) {
             request.setDepositoId(pedido.getDeposito().getId());
         }
@@ -120,6 +121,7 @@ public class PedidoService {
         List<ItemReservado> reservas = seleccionarReservas(request, depositoSolicitado);
         Pedido pedido = new Pedido(); // nace en CREADO por el patrón State
         pedido.setClienteNombre(request.getClienteNombre());
+        pedido.setCreadoPor(request.creadoPor());
         pedido.setDireccionEntrega(request.getDireccionEntrega());
         pedido.setLatitudEntrega(latitud);
         pedido.setLongitudEntrega(longitud);
@@ -298,22 +300,41 @@ public class PedidoService {
         }
     }
 
+    /**
+     * Direcciones conocidas de la demo (calle + altura). Se exige la calle y, si se indica,
+     * la altura como número completo: "Florida 570" coincide, "Rivadavia 1570" no.
+     */
+    private static final List<DireccionConocida> DIRECCIONES_CONOCIDAS = List.of(
+            new DireccionConocida("lacroze", "3496", -34.5818, -58.4513),
+            new DireccionConocida("elcano", "3240", -34.5779, -58.4589),
+            new DireccionConocida("florida", "570", -34.6025, -58.3755),
+            new DireccionConocida("corrientes", "992", -34.6037, -58.3816),
+            new DireccionConocida("corrientes", "1650", -34.6047, -58.3915),
+            new DireccionConocida("cordoba", "1765", -34.5982, -58.3937),
+            new DireccionConocida("santa fe", "2468", -34.5947, -58.4018),
+            new DireccionConocida("santa fe", "4280", -34.5802, -58.4215),
+            new DireccionConocida("moreau de justo", "1190", -34.6133, -58.3656),
+            new DireccionConocida("cabildo", "2254", -34.5617, -58.4564),
+            new DireccionConocida("iriarte", "3500", -34.6462, -58.3858));
+
+    private record DireccionConocida(String calle, String altura, double latitud, double longitud) {
+        boolean coincide(String direccionNormalizada) {
+            return direccionNormalizada.contains(calle)
+                    && Pattern.compile("(?<!\\d)" + altura + "(?!\\d)").matcher(direccionNormalizada).find();
+        }
+    }
+
     public static double[] resolverCoordenadasPredefinidas(String direccion) {
         if (direccion == null || direccion.isBlank()) {
             return null;
         }
-        String d = direccion.toLowerCase();
-        if (d.contains("lacroze") || d.contains("3496")) return new double[]{-34.5818, -58.4513};
-        if (d.contains("elcano") || d.contains("3240")) return new double[]{-34.5779, -58.4589};
-        if (d.contains("florida") || d.contains("570")) return new double[]{-34.6025, -58.3755};
-        if (d.contains("corrientes 992") || (d.contains("corrientes") && d.contains("992"))) return new double[]{-34.6037, -58.3816};
-        if (d.contains("corrientes 1650") || (d.contains("corrientes") && d.contains("1650"))) return new double[]{-34.6047, -58.3915};
-        if (d.contains("cordoba") || d.contains("córdoba") || d.contains("1765")) return new double[]{-34.5982, -58.3937};
-        if (d.contains("santa fe 2468") || (d.contains("santa fe") && (d.contains("recoleta") || d.contains("2468")))) return new double[]{-34.5947, -58.4018};
-        if (d.contains("santa fe 4280") || (d.contains("santa fe") && (d.contains("palermo") || d.contains("4280")))) return new double[]{-34.5802, -58.4215};
-        if (d.contains("moreau de justo") || d.contains("1190") || d.contains("puerto madero")) return new double[]{-34.6133, -58.3656};
-        if (d.contains("cabildo") || d.contains("2254")) return new double[]{-34.5617, -58.4564};
-        if (d.contains("iriarte") || d.contains("3500") || d.contains("barracas")) return new double[]{-34.6462, -58.3858};
+        String d = java.text.Normalizer.normalize(direccion.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "");
+        for (DireccionConocida conocida : DIRECCIONES_CONOCIDAS) {
+            if (conocida.coincide(d)) {
+                return new double[]{conocida.latitud(), conocida.longitud()};
+            }
+        }
         return null;
     }
 
