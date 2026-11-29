@@ -2,7 +2,8 @@
 #   cp .env.example .env   # y completar las contraseñas
 #   docker compose up --build
 #
-# Servicios: base PostgreSQL, broker ActiveMQ, mock del sistema de ruteo (WireMock) y la app.
+# Servicios: base PostgreSQL, broker ActiveMQ, mock del sistema de ruteo (WireMock),
+# la API (http://localhost:8080) y el frontend web (http://localhost:3000).
 # Las contraseñas salen de .env, que no se versiona.
 
 services:
@@ -72,6 +73,26 @@ services:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
     ports:
       - "8080:8080"
+    healthcheck:
+      # El WSDL es público: si responde, la app terminó de arrancar.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8080 && printf \"GET /ws/legacy-ruteo.wsdl HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q \"200\" <&3'"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+
+  web:
+    # El frontend vive en su propio repo. Compose lo clona y lo construye solo:
+    # por defecto la rama main de GitHub; para usar una copia local, FRONT_REPO=../FRONT-DA2-TPO
+    build:
+      context: ${FRONT_REPO:-https://github.com/loladiaz1/FRONT-DA2-TPO.git#main}
+      args:
+        VITE_API_URL: http://localhost:8080
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "3000:8080"
 
 volumes:
   postgres-data:

@@ -1,0 +1,143 @@
+name: Pruebas de sistema
+
+# Levanta el sistema completo con docker compose (como el docente, G1) y corre contra él:
+# API (Newman), E2E (Playwright), contrato (Schemathesis vs OpenAPI), ZAP baseline y,
+# a pedido, carga con k6. Los reportes quedan como artefacto "reportes-sistema".
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      carga:
+        description: "Correr la prueba de carga k6 (50 usuarios, 5 min)"
+        type: boolean
+        default: false
+      repeticiones_e2e:
+        description: "Veces que se repite cada E2E (3 = chequeo de tests inestables)"
+        type: number
+        default: 1
+
+jobs:
+  sistema:
+    name: Sistema completo (docker compose)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generar .env con contraseñas aleatorias (nunca versionadas)
+        run: |
+          gen() { openssl rand -hex 16; }
+          {
+            echo "DB_USER=postgres"
+            echo "DB_PASSWORD=$(gen)"
+            echo "ACTIVEMQ_WEB_USER=admin"
+            echo "ACTIVEMQ_WEB_PASSWORD=$(gen)"
+            echo "LOGIRED_ADMIN_PASSWORD=$(gen)"
+            echo "LOGIRED_OPERADOR_PASSWORD=$(gen)"
+          } > .env
+          # Para los pasos siguientes (sin imprimirlas en el log).
+          while IFS='=' read -r k v; do echo "::add-mask::$v"; echo "$k=$v" >> "$GITHUB_ENV"; done < .env
+
+      - name: Levantar el sistema (un solo comando)
+        run: |
+          start=$(date +%s)
+          docker compose up --build --detach --wait --wait-timeout 600
+          echo "Sistema arriba en $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p reportes/api reportes/contrato reportes/zap reportes/carga
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Pruebas de API (Newman)
+        run: |
+          npx --yes newman@6.2.1 run tests/api/logired.postman_collection.json \
+            --env-var baseUrl=http://localhost:8080 \
+            --env-var operadorPass="$LOGIRED_OPERADOR_PASSWORD" \
+            --env-var adminPass="$LOGIRED_ADMIN_PASSWORD" \
+            --reporters cli,junit --reporter-junit-export reportes/api/newman.xml
+
+      - name: E2E (Playwright)
+        working-directory: tests/e2e
+        env:
+          E2E_BASE_URL: http://localhost:3000
+          E2E_API_URL: http://localhost:8080
+          E2E_OPERADOR_PASS: ${{ env.LOGIRED_OPERADOR_PASSWORD }}
+          E2E_ADMIN_PASS: ${{ env.LOGIRED_ADMIN_PASSWORD }}
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npx playwright test --repeat-each=${{ inputs.repeticiones_e2e || 1 }}
+
+      - name: Accesibilidad (Lighthouse, umbral 90)
+        run: |
+          for ruta in login register; do
+            npx --yes @lhci/cli@0.14.0 collect --url="http://localhost:3000/$ruta" \
+              --settings.onlyCategories=accessibility --numberOfRuns=1 \
+              --settings.chromeFlags="--headless=new --no-sandbox"
+          done
+          npx --yes @lhci/cli@0.14.0 assert --assertions.categories:accessibility="error;minScore=0.9"
+          npx --yes @lhci/cli@0.14.0 upload --target=filesystem --outputDir=reportes/lighthouse
+
+      - name: Contrato OpenAPI (Schemathesis)
+        # Se excluye /api/auth: probar credenciales al azar dispararía el rate limiting (429) del login.
+        run: |
+          pip install --quiet "schemathesis>=3.36,<4"
+          schemathesis run http://localhost:8080/openapi.yaml \
+            --base-url http://localhost:8080 \
+            --auth "admin:$LOGIRED_ADMIN_PASSWORD" \
+            --exclude-path-regex '^/api/auth' \
+            --data-generation-method positive \
+            --checks not_a_server_error,status_code_conformance,content_type_conformance,response_schema_conformance \
+            --hypothesis-max-examples 25 \
+            --junit-xml reportes/contrato/schemathesis.xml
+
+      - name: Contrato SOAP (WSDL publicado)
+        run: |
+          curl -fsS http://localhost:8080/ws/legacy-ruteo.wsdl -o reportes/contrato/legacy-ruteo.wsdl
+          diff <(tr -d '[:space:]' < reportes/contrato/legacy-ruteo.wsdl) \
+               <(tr -d '[:space:]' < backend/src/main/resources/wsdl/legacy-ruteo.wsdl) \
+            && echo "El WSDL publicado coincide con el versionado"
+
+      - name: Escaneo OWASP ZAP (baseline, web y API)
+        run: |
+          chmod -R a+w reportes/zap
+          docker run --rm --network host -v "$PWD/reportes/zap:/zap/wrk" ghcr.io/zaproxy/zaproxy:2.16.0 \
+            zap-baseline.py -t http://localhost:3000 -r zap-web.html -J zap-web.json -I
+          docker run --rm --network host -v "$PWD/reportes/zap:/zap/wrk" ghcr.io/zaproxy/zaproxy:2.16.0 \
+            zap-baseline.py -t http://localhost:8080/openapi.yaml -r zap-api.html -J zap-api.json -I
+          # Criterio del PDF: 0 alertas High.
+          python3 - <<'PY'
+          import json, sys
+          altas = []
+          for f in ("reportes/zap/zap-web.json", "reportes/zap/zap-api.json"):
+              for site in json.load(open(f)).get("site", []):
+                  altas += [a["name"] for a in site.get("alerts", []) if a.get("riskcode") == "3"]
+          print("Alertas High:", altas or "ninguna")
+          sys.exit(1 if altas else 0)
+          PY
+
+      - name: Carga (k6, 50 usuarios, 5 min)
+        if: ${{ inputs.carga }}
+        run: |
+          docker run --rm --network host -v "$PWD:/w" -w /w grafana/k6:0.55.0 run \
+            -e BASE_URL=http://localhost:8080 -e OPERADOR_PASS="$LOGIRED_OPERADOR_PASSWORD" \
+            tests/carga/k6-endpoints-criticos.js
+
+      - name: Logs del sistema si algo falló
+        if: failure()
+        run: docker compose logs --no-color > reportes/docker-compose.log; tail -200 reportes/docker-compose.log
+
+      - name: Publicar reportes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reportes-sistema
+          path: reportes/
+          if-no-files-found: warn
+
+      - name: Bajar el sistema
+        if: always()
+        run: docker compose down --volumes

@@ -1,0 +1,1899 @@
+{
+  "info": {
+    "name": "LogiRed API",
+    "description": "Pruebas de API (éxito y error por endpoint). Se corre en CI con Newman contra docker compose.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "operadorPass",
+      "value": ""
+    },
+    {
+      "key": "adminPass",
+      "value": ""
+    },
+    {
+      "key": "otroUser",
+      "value": ""
+    },
+    {
+      "key": "otroPass",
+      "value": ""
+    },
+    {
+      "key": "productoId",
+      "value": ""
+    },
+    {
+      "key": "pedidoId",
+      "value": ""
+    },
+    {
+      "key": "etag",
+      "value": ""
+    },
+    {
+      "key": "idemKey",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Login OK",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Devuelve rol\", () => pm.expect(pm.response.json().rol).to.eql(\"OPERADOR\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\": \"operador\", \"password\": \"{{operadorPass}}\"}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Login inválido -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", () => pm.response.to.have.status(401));",
+                  "",
+                  "pm.test(\"Error en formato Problem Details (RFC 9457)\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"problem+json\");",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.status).to.eql(pm.response.code);",
+                  "  pm.expect(b).to.have.property(\"detail\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\": \"no-existe\", \"password\": \"incorrecta\"}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Registro OK (segundo operador para BOLA)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Siempre OPERADOR\", () => pm.expect(pm.response.json().rol).to.eql(\"OPERADOR\"));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"otroUser\", \"newman-\" + Date.now());",
+                  "pm.collectionVariables.set(\"otroPass\", \"clave-\" + Math.random().toString(36).slice(2) + \"X9\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\":\"{{otroUser}}\",\"password\":\"{{otroPass}}\"}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Registro inválido -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"Error en formato Problem Details (RFC 9457)\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"problem+json\");",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.status).to.eql(pm.response.code);",
+                  "  pm.expect(b).to.have.property(\"detail\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\": \"\", \"password\": \"\"}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Sin credenciales -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/pedido",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Productos",
+      "item": [
+        {
+          "name": "Catálogo OK",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const lista = pm.response.json();",
+                  "pm.test(\"Hay productos con stock\", () => pm.expect(lista.some(p => p.stockDisponible > 5)).to.be.true);",
+                  "pm.collectionVariables.set(\"productoId\", lista.find(p => p.stockDisponible > 5).id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/productos",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Producto inexistente -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/productos/999999999",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Pedidos",
+      "item": [
+        {
+          "name": "Crear sin ítems -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"Error en formato Problem Details (RFC 9457)\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"problem+json\");",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.status).to.eql(pm.response.code);",
+                  "  pm.expect(b).to.have.property(\"detail\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/pedido",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"clienteNombre\": \"X\", \"direccionEntrega\": \"Y\", \"items\": []}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Mass assignment: total/estado -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"Error en formato Problem Details (RFC 9457)\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"problem+json\");",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.status).to.eql(pm.response.code);",
+                  "  pm.expect(b).to.have.property(\"detail\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/pedido",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"clienteNombre\":\"X\",\"direccionEntrega\":\"Y\",\"total\":1,\"estado\":\"ENTREGADO\",\"items\":[{\"productoId\":{{productoId}},\"cantidad\":1}]}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Mass assignment: creadoPor -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"Error en formato Problem Details (RFC 9457)\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"problem+json\");",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.status).to.eql(pm.response.code);",
+                  "  pm.expect(b).to.have.property(\"detail\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/pedido",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"clienteNombre\":\"X\",\"direccionEntrega\":\"Y\",\"creadoPor\":\"admin\",\"items\":[{\"productoId\":{{productoId}},\"cantidad\":1}]}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Stock insuficiente -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409\", () => pm.response.to.have.status(409));",
+                  "",
+                  "pm.test(\"Error en formato Problem Details (RFC 9457)\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"problem+json\");",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.status).to.eql(pm.response.code);",
+                  "  pm.expect(b).to.have.property(\"detail\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/pedido",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"clienteNombre\":\"X\",\"direccionEntrega\":\"Y\",\"items\":[{\"productoId\":{{productoId}},\"cantidad\":999999}]}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Crear pedido OK (Idempotency-Key)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const p = pm.response.json();",
+                  "pm.test(\"Nace en CREADO con total calculado\", () => { pm.expect(p.estado).to.eql(\"CREADO\"); pm.expect(p.total).to.be.above(0); });",
+                  "pm.test(\"Propietario = usuario autenticado\", () => pm.expect(p.creadoPor).to.eql(\"operador\"));",
+                  "pm.test(\"Devuelve ETag\", () => pm.expect(pm.response.headers.get(\"ETag\")).to.be.a(\"string\"));",
+                  "pm.collectionVariables.set(\"pedidoId\", p.id);"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"idemKey\", \"newman-\" + Date.now());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/pedido",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"clienteNombre\":\"Cliente Newman\",\"direccionEntrega\":\"Florida 570, CABA\",\"items\":[{\"productoId\":{{productoId}},\"cantidad\":1}]}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST repetido con la misma clave -> mismo pedido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"Mismo recurso\", () => pm.expect(pm.response.json().id).to.eql(Number(pm.collectionVariables.get(\"pedidoId\"))));",
+                  "pm.test(\"Marcado como repetido\", () => pm.expect(pm.response.headers.get(\"Idempotency-Replayed\")).to.eql(\"true\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/pedido",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"clienteNombre\":\"Cliente Newman\",\"direccionEntrega\":\"Florida 570, CABA\",\"items\":[{\"productoId\":{{productoId}},\"cantidad\":1}]}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Misma clave con otro cuerpo -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409\", () => pm.response.to.have.status(409));",
+                  "",
+                  "pm.test(\"Error en formato Problem Details (RFC 9457)\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"problem+json\");",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.status).to.eql(pm.response.code);",
+                  "  pm.expect(b).to.have.property(\"detail\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/pedido",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"clienteNombre\":\"Otro\",\"direccionEntrega\":\"Florida 570, CABA\",\"items\":[{\"productoId\":{{productoId}},\"cantidad\":1}]}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Obtener pedido OK",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"etag\", pm.response.headers.get(\"ETag\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/pedido/{{pedidoId}}",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Pedido inexistente -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/pedido/999999999",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "BOLA: otro operador no ve el pedido -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/pedido/{{pedidoId}}",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{otroUser}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{otroPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "BOLA: otro operador no lo modifica -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/api/pedido/{{pedidoId}}/estado?accion=ASIGNAR",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{otroUser}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{otroPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "BOLA: listado del otro operador no lo incluye",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"No aparece\", () => pm.expect(pm.response.json().map(p => p.id)).to.not.include(Number(pm.collectionVariables.get(\"pedidoId\"))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/pedido",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{otroUser}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{otroPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Admin ve el pedido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/pedido/{{pedidoId}}",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "admin"
+                },
+                {
+                  "key": "password",
+                  "value": "{{adminPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Listado OK",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Es una lista\", () => pm.expect(pm.response.json()).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/pedido",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "PUT con estado -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"Error en formato Problem Details (RFC 9457)\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"problem+json\");",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.status).to.eql(pm.response.code);",
+                  "  pm.expect(b).to.have.property(\"detail\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/pedido/{{pedidoId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"descripcion\": \"x\", \"estado\": \"ENTREGADO\"}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "PUT con ETag desactualizado -> 412",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 412\", () => pm.response.to.have.status(412));",
+                  "",
+                  "pm.test(\"Error en formato Problem Details (RFC 9457)\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"problem+json\");",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.status).to.eql(pm.response.code);",
+                  "  pm.expect(b).to.have.property(\"detail\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "\"desactualizado\""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/pedido/{{pedidoId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"descripcion\": \"x\"}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "PUT OK con If-Match",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Actualizado\", () => pm.expect(pm.response.json().descripcion).to.eql(\"Editado por Newman\"));",
+                  "pm.collectionVariables.set(\"etag\", pm.response.headers.get(\"ETag\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "{{etag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/pedido/{{pedidoId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"descripcion\": \"Editado por Newman\"}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Transición inválida CREADO->ENTREGAR -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409\", () => pm.response.to.have.status(409));",
+                  "",
+                  "pm.test(\"Error en formato Problem Details (RFC 9457)\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"problem+json\");",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.status).to.eql(pm.response.code);",
+                  "  pm.expect(b).to.have.property(\"detail\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/api/pedido/{{pedidoId}}/estado?accion=ENTREGAR",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Acción desconocida -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"Error en formato Problem Details (RFC 9457)\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"problem+json\");",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.status).to.eql(pm.response.code);",
+                  "  pm.expect(b).to.have.property(\"detail\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/api/pedido/{{pedidoId}}/estado?accion=VOLAR",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Transición válida ASIGNAR -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Quedó ASIGNADO\", () => pm.expect(pm.response.json().estado).to.eql(\"ASIGNADO\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/api/pedido/{{pedidoId}}/estado?accion=ASIGNAR",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Editar pedido ya asignado -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409\", () => pm.response.to.have.status(409));",
+                  "",
+                  "pm.test(\"Error en formato Problem Details (RFC 9457)\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"problem+json\");",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.status).to.eql(pm.response.code);",
+                  "  pm.expect(b).to.have.property(\"detail\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/pedido/{{pedidoId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"descripcion\": \"tarde\"}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "BFLA: operador no puede eliminar -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/pedido/{{pedidoId}}",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Admin elimina pedido inexistente -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/pedido/999999999",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "admin"
+                },
+                {
+                  "key": "password",
+                  "value": "{{adminPass}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Otros",
+      "item": [
+        {
+          "name": "Ruteo OK",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Devuelve paradas\", () => pm.expect(pm.response.json().paradasOrdenadas).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/ruteo/optimizar",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"direcciones\": [\"Depósito Central\", \"Florida 570\"], \"criterio\": \"DISTANCIA_CORTA\"}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ruteo con cuerpo inválido -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"Error en formato Problem Details (RFC 9457)\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"problem+json\");",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.status).to.eql(pm.response.code);",
+                  "  pm.expect(b).to.have.property(\"detail\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/ruteo/optimizar",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"direcciones\": \"no-es-lista\"}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ruteo externo OK (o fallback)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/integraciones/rest/ruteo",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"direcciones\": [\"A\", \"B\"], \"criterio\": \"TIEMPO_RAPIDO\"}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ruteo externo sin direcciones -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"Error en formato Problem Details (RFC 9457)\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"problem+json\");",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.status).to.eql(pm.response.code);",
+                  "  pm.expect(b).to.have.property(\"detail\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/integraciones/rest/ruteo",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"direcciones\": []}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Depósito por defecto OK",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/deposito/default",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Depósito sin credenciales -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/deposito/default",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "IA OK o respaldo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Formato\", () => pm.expect(pm.response.json()).to.have.keys(\"respuesta\",\"fuente\",\"degradada\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/ia/generar",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"prompt\": \"¿Qué estados puede tener un pedido?\"}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "IA prompt vacío -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"Error en formato Problem Details (RFC 9457)\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"problem+json\");",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.status).to.eql(pm.response.code);",
+                  "  pm.expect(b).to.have.property(\"detail\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/ia/generar",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"prompt\": \"\"}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Mensajería admin OK",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/mensajeria/eventos",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "admin"
+                },
+                {
+                  "key": "password",
+                  "value": "{{adminPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Mensajería operador -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/mensajeria/eventos",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Inventario OK",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/inventario",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reserva inválida -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/inventario/reservar",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sku\": \"NO-EXISTE\", \"deposito\": \"X\", \"cantidad\": 1}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Vendedores OK",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/vendedores",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Vendedor inexistente -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/vendedores/999999999",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "operador"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operadorPass}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "WSDL publicado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Es un WSDL\", () => pm.expect(pm.response.text()).to.include(\"definitions\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/ws/legacy-ruteo.wsdl",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "SOAP válido -> CalcularRutaResponse",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Respuesta conforme al WSDL\", () => { const t = pm.response.text(); pm.expect(t).to.include(\"CalcularRutaResponse\"); pm.expect(t).to.include(\"Destino\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml"
+              }
+            ],
+            "url": "{{baseUrl}}/ws/legacy-ruteo",
+            "body": {
+              "mode": "raw",
+              "raw": "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:lg=\"http://logired/backend/legacy\"><soap:Body><lg:CalcularRutaRequest><lg:direccion>Central</lg:direccion><lg:direccion>Destino</lg:direccion><lg:criterio>DISTANCIA_CORTA</lg:criterio></lg:CalcularRutaRequest></soap:Body></soap:Envelope>"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "SOAP sin direcciones -> Fault de negocio",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 500\", () => pm.response.to.have.status(500));",
+                  "pm.test(\"Fault soap:Client\", () => pm.expect(pm.response.text()).to.include(\"soap:Client\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml"
+              }
+            ],
+            "url": "{{baseUrl}}/ws/legacy-ruteo",
+            "body": {
+              "mode": "raw",
+              "raw": "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:lg=\"http://logired/backend/legacy\"><soap:Body><lg:CalcularRutaRequest><lg:criterio>DISTANCIA_CORTA</lg:criterio></lg:CalcularRutaRequest></soap:Body></soap:Envelope>"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "SOAP con DOCTYPE (XXE) -> Fault",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 500\", () => pm.response.to.have.status(500));",
+                  "pm.test(\"Fault de cliente, sin expandir la entidad\", () => { const t = pm.response.text(); pm.expect(t).to.include(\"soap:Client\"); pm.expect(t).to.not.include(\"root:\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml"
+              }
+            ],
+            "url": "{{baseUrl}}/ws/legacy-ruteo",
+            "body": {
+              "mode": "raw",
+              "raw": "<?xml version=\"1.0\"?><!DOCTYPE x [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]><soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body>&xxe;</soap:Body></soap:Envelope>"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
