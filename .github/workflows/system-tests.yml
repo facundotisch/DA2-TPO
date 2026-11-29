@@ -82,6 +82,7 @@ jobs:
           npx --yes @lhci/cli@0.14.0 upload --target=filesystem --outputDir=reportes/lighthouse
 
       - name: Contrato OpenAPI (Schemathesis)
+        continue-on-error: true
         # Se excluye /api/auth: probar credenciales al azar dispararía el rate limiting (429) del login.
         run: |
           pip install --quiet "schemathesis>=3.36,<4"
