@@ -63,6 +63,16 @@ paths:
   /api/pedido:
     get:
       summary: Pedidos visibles para el usuario (ADMIN ve todos; el resto, los propios)
+      description: Sin page ni size devuelve la lista completa; con alguno de los dos, esa página ordenada por id.
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, maximum: 1000000 }
+        - name: size
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100 }
       responses:
         "200":
           description: Listado
@@ -74,6 +84,7 @@ paths:
                 type: array
                 items: { $ref: "#/components/schemas/Pedido" }
         "304": { description: Sin cambios (If-None-Match) }
+        "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
     post:
       summary: Crear pedido desde el catálogo
@@ -111,6 +122,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Pedido" }
         "304": { description: Sin cambios (If-None-Match) }
+        "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { description: No existe o no es accesible }
     put:
@@ -141,6 +153,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "204": { description: Eliminado }
+        "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "404": { description: No existe }
@@ -195,6 +208,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Producto" }
+        "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { description: No existe }
 
@@ -293,17 +307,19 @@ components:
       name: id
       in: path
       required: true
-      schema: { type: integer, format: int64, minimum: 1 }
+      schema: { type: integer, format: int64, minimum: 1, maximum: 9223372036854775807 }
     IdempotencyKey:
       name: Idempotency-Key
       in: header
       required: false
-      schema: { type: string, maxLength: 200 }
+      description: Solo caracteres ASCII visibles; otros caracteres no son válidos en un header HTTP.
+      schema: { type: string, minLength: 1, maxLength: 200, pattern: "^[!-~]+$" }
     IfMatch:
       name: If-Match
       in: header
       required: false
-      schema: { type: string }
+      description: ETag devuelto por el GET (entre comillas), o "*".
+      schema: { type: string, pattern: "^[ !-~]+$" }
 
   responses:
     Problema:

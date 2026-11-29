@@ -41,6 +41,7 @@ jobs:
           while IFS='=' read -r k v; do echo "::add-mask::$v"; echo "$k=$v" >> "$GITHUB_ENV"; done < .env
 
       - name: Levantar el sistema (un solo comando)
+        id: sistema
         run: |
           start=$(date +%s)
           docker compose up --build --detach --wait --wait-timeout 600
@@ -51,7 +52,11 @@ jobs:
         with:
           node-version: "22"
 
+      # Cada etapa corre si el sistema levantó, aunque falle una anterior: así una corrida
+      # muestra todos los resultados. El job igual termina en rojo si cualquier etapa falla
+      # (ninguna usa continue-on-error, para que un control roto no quede en verde).
       - name: Pruebas de API (Newman)
+        if: ${{ !cancelled() && steps.sistema.outcome == 'success' }}
         run: |
           npx --yes newman@6.2.1 run tests/api/logired.postman_collection.json \
             --env-var baseUrl=http://localhost:8080 \
@@ -60,6 +65,7 @@ jobs:
             --reporters cli,junit --reporter-junit-export reportes/api/newman.xml
 
       - name: E2E (Playwright)
+        if: ${{ !cancelled() && steps.sistema.outcome == 'success' }}
         working-directory: tests/e2e
         env:
           E2E_BASE_URL: http://localhost:3000
@@ -72,6 +78,7 @@ jobs:
           npx playwright test --repeat-each=${{ inputs.repeticiones_e2e || 1 }}
 
       - name: Accesibilidad (Lighthouse, umbral 90)
+        if: ${{ !cancelled() && steps.sistema.outcome == 'success' }}
         run: |
           for ruta in login register; do
             npx --yes @lhci/cli@0.14.0 collect --url="http://localhost:3000/$ruta" \
@@ -82,7 +89,7 @@ jobs:
           npx --yes @lhci/cli@0.14.0 upload --target=filesystem --outputDir=reportes/lighthouse
 
       - name: Contrato OpenAPI (Schemathesis)
-        continue-on-error: true
+        if: ${{ !cancelled() && steps.sistema.outcome == 'success' }}
         # Se excluye /api/auth: probar credenciales al azar dispararía el rate limiting (429) del login.
         run: |
           pip install --quiet "schemathesis>=3.36,<4"
@@ -96,6 +103,7 @@ jobs:
             --junit-xml reportes/contrato/schemathesis.xml
 
       - name: Contrato SOAP (WSDL publicado)
+        if: ${{ !cancelled() && steps.sistema.outcome == 'success' }}
         run: |
           curl -fsS http://localhost:8080/ws/legacy-ruteo.wsdl -o reportes/contrato/legacy-ruteo.wsdl
           diff <(tr -d '[:space:]' < reportes/contrato/legacy-ruteo.wsdl) \
@@ -103,6 +111,7 @@ jobs:
             && echo "El WSDL publicado coincide con el versionado"
 
       - name: Escaneo OWASP ZAP (baseline, web y API)
+        if: ${{ !cancelled() && steps.sistema.outcome == 'success' }}
         run: |
           chmod -R a+w reportes/zap
           docker run --rm --network host -v "$PWD/reportes/zap:/zap/wrk" ghcr.io/zaproxy/zaproxy:2.16.0 \
@@ -121,15 +130,23 @@ jobs:
           PY
 
       - name: Carga (k6, 50 usuarios, 5 min)
-        if: ${{ inputs.carga }}
+        if: ${{ !cancelled() && steps.sistema.outcome == 'success' && inputs.carga }}
         run: |
+          # La imagen de k6 corre con un usuario sin privilegios: necesita poder escribir el resumen.
+          mkdir -p reportes/carga && chmod 777 reportes/carga
           docker run --rm --network host -v "$PWD:/w" -w /w grafana/k6:0.55.0 run \
             -e BASE_URL=http://localhost:8080 -e OPERADOR_PASS="$LOGIRED_OPERADOR_PASSWORD" \
             tests/carga/k6-endpoints-criticos.js
 
       - name: Logs del sistema si algo falló
         if: failure()
-        run: docker compose logs --no-color > reportes/docker-compose.log; tail -200 reportes/docker-compose.log
+        run: |
+          docker compose logs --no-color > reportes/docker-compose.log
+          # Primero cada error no controlado (500) con su causa, para que no quede fuera del recorte.
+          echo "::group::Errores no controlados (500) con su causa"
+          grep -n -A40 "Error no controlado" reportes/docker-compose.log | grep -v -E "^[0-9]+-\S+\s+\|\s+at (org\.springframework|org\.apache|java\.base|jakarta)" | head -400 || echo "Sin errores no controlados."
+          echo "::endgroup::"
+          tail -200 reportes/docker-compose.log
 
       - name: Publicar reportes
         if: always()

@@ -1,5 +1,6 @@
 package logired.backend.config;
 
+import java.time.Duration;
 import java.util.List;
 
 import org.springframework.context.annotation.Bean;
@@ -86,6 +87,8 @@ public class SecurityConfig {
 
     @Bean
     public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
+        // BCrypt para guardar; las verificaciones correctas se recuerdan 5 minutos en memoria
+        // para que HTTP Basic no pague BCrypt en cada request (ver CachingPasswordEncoder).
+        return new CachingPasswordEncoder(new BCryptPasswordEncoder(), Duration.ofMinutes(5), 10_000);
     }
 }

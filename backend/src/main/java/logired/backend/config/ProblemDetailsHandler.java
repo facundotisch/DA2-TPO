@@ -16,6 +16,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import logired.backend.common.exception.ConflictoException;
 import logired.backend.common.exception.IntegracionNoDisponibleException;
@@ -49,6 +50,18 @@ public class ProblemDetailsHandler {
                                              HttpServletRequest request) {
         return problem(HttpStatus.BAD_REQUEST, "Cuerpo de la solicitud inválido",
                 "El cuerpo no es JSON válido o incluye campos que no se pueden modificar.", request);
+    }
+
+    /**
+     * Un parámetro de ruta o de query que no se puede convertir al tipo esperado
+     * (por ejemplo un id que no es número o que excede Long.MAX_VALUE) es un error del
+     * cliente: 400, no 500 (DEF-028).
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ProblemDetail handleTypeMismatch(MethodArgumentTypeMismatchException exception,
+                                            HttpServletRequest request) {
+        return problem(HttpStatus.BAD_REQUEST, "Parámetro inválido",
+                "El parámetro '" + exception.getName() + "' no tiene un formato válido.", request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

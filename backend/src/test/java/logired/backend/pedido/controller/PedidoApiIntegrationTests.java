@@ -44,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -114,6 +115,101 @@ class PedidoApiIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"descripcion\":\"Cambio tardío\"}"))
                 .andExpect(status().isConflict());
+    }
+
+    // ---------- Contrato: ids fuera de rango y transiciones con Idempotency-Key (DEF-028, DEF-029) ----------
+
+    @Test
+    void idFueraDeRangoDevuelve400EnProblemDetailsYNo500() throws Exception {
+        String fueraDeRango = "9223372036854775808"; // Long.MAX_VALUE + 1, lo generó Schemathesis
+        mockMvc.perform(get("/api/pedido/" + fueraDeRango).with(operador()))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400));
+        mockMvc.perform(delete("/api/pedido/" + fueraDeRango).with(user("admin").roles("ADMIN")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+        mockMvc.perform(get("/api/productos/" + fueraDeRango).with(operador()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+        mockMvc.perform(get("/api/pedido/abc").with(operador()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    void fallarConIdempotencyKeyNuncaDevuelve500EnNingunEstado() throws Exception {
+        long pedidoId = crearPedido(crearProducto(5), 1, "cliente-" + UUID.randomUUID());
+        String clave = "fallar-" + UUID.randomUUID();
+
+        // CREADO -> FALLAR: transición inválida (409) y la clave queda libre para reintentar.
+        mockMvc.perform(patch("/api/pedido/" + pedidoId + "/estado").param("accion", "FALLAR")
+                        .header("Idempotency-Key", clave).with(operador()))
+                .andExpect(status().isConflict());
+        mockMvc.perform(patch("/api/pedido/" + pedidoId + "/estado").param("accion", "FALLAR")
+                        .header("Idempotency-Key", clave).with(operador()))
+                .andExpect(status().isConflict());
+
+        // La misma clave con otra acción es un cuerpo distinto: 409, no 500.
+        mockMvc.perform(patch("/api/pedido/" + pedidoId + "/estado").param("accion", "ASIGNAR")
+                        .header("Idempotency-Key", clave).with(operador()))
+                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/pedido/" + pedidoId + "/estado").param("accion", "FALLAR")
+                        .header("Idempotency-Key", clave).with(operador()))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(patch("/api/pedido/" + pedidoId + "/estado").param("accion", "EN_RUTA")
+                        .header("Idempotency-Key", "ruta-" + UUID.randomUUID()).with(operador()))
+                .andExpect(status().isOk());
+
+        // EN_RUTA -> FALLAR válido; repetir con la misma clave reproduce la respuesta.
+        String claveFalla = "falla-" + UUID.randomUUID();
+        mockMvc.perform(patch("/api/pedido/" + pedidoId + "/estado").param("accion", "FALLAR")
+                        .header("Idempotency-Key", claveFalla).with(operador()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("FALLIDO"));
+        mockMvc.perform(patch("/api/pedido/" + pedidoId + "/estado").param("accion", "FALLAR")
+                        .header("Idempotency-Key", claveFalla).with(operador()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Idempotency-Replayed", "true"));
+
+        // FALLIDO es final: otra falla con clave nueva es 409.
+        mockMvc.perform(patch("/api/pedido/" + pedidoId + "/estado").param("accion", "FALLAR")
+                        .header("Idempotency-Key", "otra-" + UUID.randomUUID()).with(operador()))
+                .andExpect(status().isConflict());
+    }
+
+    // ---------- Listado filtrado en la base y paginado (rendimiento, k6) ----------
+
+    @Test
+    void listadoPaginadoDevuelveSoloPedidosPropiosYRespetaElTamanio() throws Exception {
+        long producto = crearProducto(10);
+        crearPedido(producto, 1, "pagina-" + UUID.randomUUID());
+        crearPedido(producto, 1, "pagina-" + UUID.randomUUID());
+
+        mockMvc.perform(get("/api/pedido").param("page", "0").param("size", "1").with(operador()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].creadoPor").value("operador"));
+
+        // Otro operador no ve pedidos ajenos, tampoco paginando.
+        mockMvc.perform(get("/api/pedido").param("page", "0").param("size", "100")
+                        .with(user("operador-sin-pedidos").roles("OPERADOR")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void parametrosDePaginacionInvalidosDevuelven400() throws Exception {
+        mockMvc.perform(get("/api/pedido").param("size", "0").with(operador()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+        mockMvc.perform(get("/api/pedido").param("size", "101").with(operador()))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/pedido").param("page", "-1").with(operador()))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/pedido").param("page", "x").with(operador()))
+                .andExpect(status().isBadRequest());
     }
 
     // ---------- If-Match / ETag (ARQ-05) ----------

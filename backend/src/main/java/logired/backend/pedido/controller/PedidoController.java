@@ -75,8 +75,16 @@ public class PedidoController {
     // GET /api/pedido
     @GetMapping
     public ResponseEntity<List<Pedido>> obtenerTodos(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
             @RequestHeader(value = "If-None-Match", required = false) String ifNoneMatch) {
-        List<Pedido> pedidos = pedidoService.obtenerTodos().stream()
+        Authentication autenticacion = SecurityContextHolder.getContext().getAuthentication();
+        boolean esAdmin = autenticacion != null && autenticacion.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch("ROLE_ADMIN"::equals);
+        String usuario = autenticacion == null ? null : autenticacion.getName();
+        // El servicio ya filtra por usuario en la base; el filtro de acá queda como segunda barrera (BOLA).
+        List<Pedido> pedidos = pedidoService.obtenerVisibles(usuario, esAdmin, page, size).stream()
                 .filter(this::puedeAcceder)
                 .toList();
         String etag = calcularEtag(pedidos);

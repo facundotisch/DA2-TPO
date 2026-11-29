@@ -49,7 +49,12 @@ export function setup() {
 
 export default function (data) {
   // 1) Listado de pedidos (lectura más frecuente)
-  const listado = http.get(`${BASE}/api/pedido`, { headers: HEADERS, tags: { endpoint: "listar_pedidos" } });
+  // Paginado, como lo usa un cliente real: sin paginar, cada iteración agrega un pedido y el
+  // listado completo crece durante toda la prueba.
+  const listado = http.get(`${BASE}/api/pedido?page=0&size=20`, {
+    headers: HEADERS,
+    tags: { endpoint: "listar_pedidos" },
+  });
   check(listado, { "listar 200": (r) => r.status === 200 });
 
   // 2) Alta de pedido con Idempotency-Key (escritura con reserva de stock y outbox)
@@ -78,6 +83,22 @@ export default function (data) {
 export function handleSummary(data) {
   return {
     "reportes/carga/resumen-k6.json": JSON.stringify(data, null, 2),
-    stdout: `\np95 total: ${data.metrics.http_req_duration.values["p(95)"].toFixed(1)} ms · errores: ${(data.metrics.http_req_failed.values.rate * 100).toFixed(2)} %\n`,
+    stdout: resumenEnTexto(data),
   };
+}
+
+function resumenEnTexto(data) {
+  const p95 = (metrica) => {
+    const valores = data.metrics[metrica]?.values;
+    return valores ? `${valores["p(95)"].toFixed(1)} ms` : "sin datos";
+  };
+  return [
+    "",
+    `p95 total: ${p95("http_req_duration")} · errores: ${(data.metrics.http_req_failed.values.rate * 100).toFixed(2)} %`,
+    `p95 listar_pedidos: ${p95("http_req_duration{endpoint:listar_pedidos}")}`,
+    `p95 crear_pedido: ${p95("http_req_duration{endpoint:crear_pedido}")}`,
+    `p95 optimizar_ruta: ${p95("http_req_duration{endpoint:optimizar_ruta}")}`,
+    `iteraciones: ${data.metrics.iterations.values.count}`,
+    "",
+  ].join("\n");
 }

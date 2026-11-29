@@ -23,6 +23,9 @@ import logired.backend.pedido.exception.TransicionInvalidaException;
 import logired.backend.pedido.repository.PedidoRepository;
 import logired.backend.producto.entity.Producto;
 import logired.backend.producto.repository.ProductoRepository;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -63,6 +66,33 @@ public class PedidoService {
     @Transactional(readOnly = true)
     public List<Pedido> obtenerTodos() {
         return pedidoRepository.findAll();
+    }
+
+    static final int TAMANIO_PAGINA_MAXIMO = 100;
+    static final int TAMANIO_PAGINA_POR_DEFECTO = 20;
+
+    /**
+     * Pedidos visibles para el usuario, filtrados en la base: ADMIN ve todos y el resto solo
+     * los que creó. Antes se traían todos los pedidos y se filtraba en memoria, así que cada
+     * listado se volvía más lento a medida que crecía la tabla.
+     * Sin page ni size devuelve la lista completa (compatibilidad); con alguno de los dos,
+     * devuelve esa página ordenada por id.
+     */
+    @Transactional(readOnly = true)
+    public List<Pedido> obtenerVisibles(String usuario, boolean esAdmin, Integer page, Integer size) {
+        Sort orden = Sort.by(Sort.Direction.ASC, "id");
+        if (page == null && size == null) {
+            return esAdmin ? pedidoRepository.findAll(orden) : pedidoRepository.findByCreadoPor(usuario, orden);
+        }
+        int pagina = page == null ? 0 : page;
+        int tamanio = size == null ? TAMANIO_PAGINA_POR_DEFECTO : size;
+        if (pagina < 0 || tamanio < 1 || tamanio > TAMANIO_PAGINA_MAXIMO) {
+            throw new IllegalArgumentException("page debe ser 0 o mayor y size debe estar entre 1 y "
+                    + TAMANIO_PAGINA_MAXIMO + ".");
+        }
+        Pageable pageable = PageRequest.of(pagina, tamanio, orden);
+        return (esAdmin ? pedidoRepository.findAll(pageable) : pedidoRepository.findByCreadoPor(usuario, pageable))
+                .getContent();
     }
 
     @Transactional(readOnly = true)

@@ -229,7 +229,9 @@ class PedidoSecurityTests {
             segundo.setCreadoPor("operador");
             Pedido ajeno = new Pedido("Paquete de otro", "CREADO", 900.0);
             ajeno.setCreadoPor("otro-operador");
-            when(pedidoService.obtenerTodos()).thenReturn(List.of(primero, segundo, ajeno));
+            // Aunque el servicio devolviera un pedido ajeno, el controlador no lo lista (segunda barrera BOLA).
+            when(pedidoService.obtenerVisibles("operador", false, null, null))
+                    .thenReturn(List.of(primero, segundo, ajeno));
 
             mockMvc.perform(get("/api/pedido").with(user("operador").roles("OPERADOR")))
                 .andExpect(status().isOk())
