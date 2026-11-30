@@ -24,7 +24,9 @@ services:
       retries: 30
 
   activemq:
-    image: apache/activemq-classic:6.1.3
+    # Imagen oficial actual de Apache (apache/activemq-classic quedó archivada en 6.2.0).
+    # 6.1.3 tenía CVE críticas de ejecución remota de código; las correcciones llegan hasta 6.2.7.
+    image: apache/activemq:6.2.10
     environment:
       ACTIVEMQ_WEB_USER: ${ACTIVEMQ_WEB_USER:-admin}
       ACTIVEMQ_WEB_PASSWORD: ${ACTIVEMQ_WEB_PASSWORD:?Definí ACTIVEMQ_WEB_PASSWORD en .env}

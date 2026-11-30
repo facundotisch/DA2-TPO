@@ -1,6 +1,6 @@
 services:
   activemq:
-    image: apache/activemq-classic:6.1.3
+    image: apache/activemq:6.2.10
     container_name: logired-activemq
     ports:
       - "61616:61616" # Puerto TCP OpenWire para Spring Boot

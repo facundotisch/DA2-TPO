@@ -117,8 +117,10 @@ public class InventarioServiceImpl implements InventarioService {
         int acumulado = reservasActivasEnSesion.getOrDefault(claveReserva, 0) + cantidad;
         reservasActivasEnSesion.put(claveReserva, acumulado);
 
+        // Se loguean los valores guardados en la base y sin saltos de línea: lo que llega en el
+        // body no se escribe tal cual en el log (evita falsificar líneas de log, CWE-117).
         log.info("[RESERVA STATEFUL EXITOSA] Sesión: {} | SKU: {} | Depósito: {} | Cantidad: {} (Total sesión: {})",
-                idSesionConversacional, sku, deposito, cantidad, acumulado);
+                idSesionConversacional, paraLog(item.getSku()), paraLog(item.getDeposito()), cantidad, acumulado);
 
         return new ReservaStockResponse(
                 true,
@@ -198,5 +200,10 @@ public class InventarioServiceImpl implements InventarioService {
     @Override
     public String getIdSesionConversacional() {
         return idSesionConversacional;
+    }
+
+    /** Quita saltos de línea y caracteres de control antes de escribir un valor en el log. */
+    static String paraLog(String valor) {
+        return valor == null ? null : valor.replaceAll("[\\r\\n\\t\\p{Cntrl}]", "_");
     }
 }
