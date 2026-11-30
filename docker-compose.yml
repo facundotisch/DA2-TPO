@@ -85,9 +85,9 @@ services:
 
   web:
     # El frontend vive en su propio repo. Compose lo clona y lo construye solo:
-    # por defecto la rama main de GitHub; para usar una copia local, FRONT_REPO=../FRONT-DA2-TPO
+    # por defecto el tag v1.0-testing del repo del front (la versión entregada); para usar una copia local, FRONT_REPO=../FRONT-DA2-TPO
     build:
-      context: ${FRONT_REPO:-https://github.com/loladiaz1/FRONT-DA2-TPO.git#main}
+      context: ${FRONT_REPO:-https://github.com/loladiaz1/FRONT-DA2-TPO.git#v1.0-testing}
       args:
         VITE_API_URL: http://localhost:8080
     depends_on:

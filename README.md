@@ -4,12 +4,18 @@ Sistema de gestión de envíos urbanos: API Spring Boot (pedidos, catálogo, inv
 
 ## Levantar todo con un solo comando
 
-Requisitos: Docker con Docker Compose v2 y acceso a GitHub (para bajar el frontend).
+Requisitos: Git, Docker con Docker Compose v2 y acceso a GitHub (para bajar el frontend). Nada más: Java, Node y la base corren dentro de los contenedores.
 
 ```bash
+git clone --branch v1.0-testing https://github.com/facundotisch/DA2-TPO.git
+cd DA2-TPO
 cp .env.example .env      # completar las contraseñas (el .env no se versiona)
 docker compose up --build
 ```
+
+La primera vez tarda unos minutos en descargar imágenes y compilar (en el CI, de cero, el sistema queda sano en menos de 2 minutos). Está listo cuando `docker compose ps` muestra todos los servicios `healthy` y http://localhost:3000 abre el login.
+
+El frontend se construye desde el tag `v1.0-testing` de su repo, así que el sistema que se levanta es siempre el de la entrega aunque después haya commits nuevos.
 
 | Servicio | URL |
 |---|---|
@@ -22,6 +28,12 @@ docker compose up --build
 Usuarios iniciales: `admin` y `operador`, con las contraseñas de `LOGIRED_ADMIN_PASSWORD` y `LOGIRED_OPERADOR_PASSWORD` del `.env`. Desde la pantalla de registro se pueden crear más operadores.
 
 Un operador ve y modifica solo los pedidos que creó; el administrador ve todos y es el único que puede eliminar.
+
+## Demo del flujo principal
+
+1. Entrar a http://localhost:3000 con `operador` y crear un pedido (cliente, dirección de las sugerencias, un producto).
+2. En el detalle: **Asignar** → **Poner en ruta** → **Marcar entregado**. Una transición inválida muestra el 409 del backend.
+3. Resiliencia del broker: `docker compose stop activemq`, crear un pedido (se guarda y el evento queda pendiente en el outbox), `docker compose start activemq` y verificar que el evento se procesa al volver el broker (logs de `app` o consola en http://localhost:8161).
 
 ## Pruebas
 
@@ -39,7 +51,7 @@ Un operador ve y modifica solo los pedidos que creó; el administrador ve todos 
 
 Las pruebas E2E y de API necesitan el sistema levantado (`docker compose up`) y las variables `E2E_OPERADOR_PASS` / `E2E_ADMIN_PASS` (Playwright) o `--env-var operadorPass=... --env-var adminPass=...` (Newman).
 
-Para levantar el sistema con una copia local del front (por ejemplo, para probar cambios sin subirlos): `FRONT_REPO=../FRONT-DA2-TPO docker compose up --build`.
+Para levantar el sistema con otra versión del front: `FRONT_REPO=../FRONT-DA2-TPO docker compose up --build` (copia local) o `FRONT_REPO=https://github.com/loladiaz1/FRONT-DA2-TPO.git#main docker compose up --build` (último `main`).
 
 `./build.sh` levanta su propia base y su propio broker temporales: no lo corras con `docker compose up` activo, porque los dos usan el puerto 61616.
 
